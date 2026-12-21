@@ -22,17 +22,18 @@ export const gameAccuracy = accs => {
 export const BANDS = { excellent: 0.02, good: 0.05, inaccuracy: 0.10, mistake: 0.20 }
 export const ERRORS = new Set(['inaccuracy', 'mistake', 'miss', 'blunder'])
 
+const BOOK_SVG = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M2.5 5.2C5.3 4.1 8.6 4.3 11 6v13.3c-2.4-1.6-5.6-1.8-8.5-.8zM21.5 5.2c-2.8-1.1-6.1-.9-8.5.8v13.3c2.4-1.6 5.6-1.8 8.5-.8z"/></svg>'
 export const CLASSES = {
-  brilliant:  { label: 'Brilhante',  icon: '!!', color: '#1baca6', verb: 'é brilhante' },
-  great:      { label: 'Ótimo',      icon: '!',  color: '#5c8bb0', verb: 'é um ótimo lance' },
-  best:       { label: 'Melhor',     icon: '★',  color: '#81b64c', verb: 'é o melhor lance' },
-  excellent:  { label: 'Excelente',  icon: '✓',  color: '#81b64c', verb: 'é excelente' },
-  good:       { label: 'Bom',        icon: '✓',  color: '#77915f', verb: 'é bom' },
-  book:       { label: 'Teoria',     icon: '📖', color: '#a88865', verb: 'é um lance de teoria' },
-  inaccuracy: { label: 'Imprecisão', icon: '?!', color: '#f0c22c', verb: 'é uma imprecisão' },
-  mistake:    { label: 'Erro',       icon: '?',  color: '#ffa459', verb: 'é um erro' },
-  miss:       { label: 'Chance perdida', icon: '✕', color: '#ff7769', verb: 'perdeu uma chance' },
-  blunder:    { label: 'Erro grave', icon: '??', color: '#fa412d', verb: 'é um erro grave' },
+  brilliant:  { label: 'Brilhante',  icon: '!!', color: '#22ada0', verb: 'é brilhante' },
+  great:      { label: 'Ótimo',      icon: '!',  color: '#5a8fd0', verb: 'é um ótimo lance' },
+  best:       { label: 'Melhor',     icon: '★',  color: '#5fb36f', verb: 'é o melhor lance' },
+  excellent:  { label: 'Excelente',  icon: '✓',  color: '#5fb36f', verb: 'é excelente' },
+  good:       { label: 'Bom',        icon: '✓',  color: '#83a170', verb: 'é bom' },
+  book:       { label: 'Teoria',     icon: BOOK_SVG, color: '#a98b6c', verb: 'é um lance de teoria' },
+  inaccuracy: { label: 'Imprecisão', icon: '?!', color: '#e3b23c', verb: 'é uma imprecisão' },
+  mistake:    { label: 'Erro',       icon: '?',  color: '#ec8a3f', verb: 'é um erro' },
+  miss:       { label: 'Chance perdida', icon: '✕', color: '#ea6a5c', verb: 'perdeu uma chance' },
+  blunder:    { label: 'Erro grave', icon: '??', color: '#dc4a43', verb: 'é um erro grave' },
 }
 
 const VAL = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 }
@@ -138,11 +139,13 @@ export function explain(i, pos, moves, cls, bookName, me) {
       if (mv) {
         if (after.mate != null && after.mate !== 0 && Math.sign(after.mate) !== (m.color === 'w' ? 1 : -1))
           lines.push(`Isso permite ${mv.san}, com mate em ${Math.abs(after.mate)}.`)
+        else if (mv.captured && m.captured && mv.to === m.to) // recapture: a trade, not a free piece
+          lines.push(VAL[mv.captured] > VAL[m.captured] ? `Depois de ${mv.san}, ${NAME[mv.captured]} sai em troca de ${NAME[m.captured]}.` : `A resposta é ${mv.san}, recapturando.`)
         else if (mv.captured) lines.push(`Isso permite ${mv.san}, ganhando ${NAME[mv.captured]}.`)
         else lines.push(`A ameaça agora é ${mv.san}.`)
       }
     }
-    lines.push(`${m.color === me ? 'Sua chance' : 'A chance ' + (m.color === 'w' ? 'das brancas' : 'das pretas')} de vitória caiu de ${c.before.toFixed(0)}% para ${c.after.toFixed(0)}%.`)
+    lines.push(`${m.color === me ? 'Sua chance de vitória' : `A chance de vitória ${m.color === 'w' ? 'das brancas' : 'das pretas'}`} caiu de ${c.before.toFixed(0)}% para ${c.after.toFixed(0)}%.`)
   }
   return { title, lines }
 }

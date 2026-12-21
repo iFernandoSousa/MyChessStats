@@ -1,7 +1,7 @@
 // Self-check for analysis.js. Run: node test.mjs
 import assert from 'node:assert/strict'
 import { Chess } from './public/vendor/chess.js'
-import { winFromCp, moveAccuracy, toWhite, classifyGame, isSacrifice, evalLabel } from './public/analysis.js'
+import { winFromCp, moveAccuracy, toWhite, classifyGame, isSacrifice, evalLabel, explain } from './public/analysis.js'
 
 assert.equal(winFromCp(0), 50)
 assert.ok(winFromCp(300) > 70 && winFromCp(-300) < 30)
@@ -28,4 +28,10 @@ assert.equal(classifyGame(pos2, moves2)[6].cls, 'miss')
 // Sacrifice detector
 const s = new Chess('rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2'); const qm = s.move('Qg4')
 assert.equal(isSacrifice(s.fen(), qm), true) // 1.e4 d5 2.Qg4: Bc8 takes the queen
+// Explanation: a recapture after a queen trade is not "winning the queen"
+const t = new Chess(); for (const m of ['d4', 'd5', 'c4', 'dxc4', 'e4', 'e5', 'dxe5', 'Qxd1+']) t.move(m)
+const tm = t.history({ verbose: true }), tp = tm.map(m => ({ fen: m.before, pv: [] })).concat({ fen: tm.at(-1).after, pv: ['e1d1'] })
+tp[7].best = 'd8d1'; tp[7].pv = ['d8d1']
+const tl = explain(7, tp, tm, Object.assign([], { 7: { cls: 'inaccuracy', before: 50, after: 44 } }), null, 'b').lines.join(' ')
+assert.ok(tl.includes('recapturando') && !tl.includes('ganhando'), tl)
 console.log('ok')

@@ -3,119 +3,237 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="icon" href="vendor/pieces/wN.svg">
-<title>MyChessStats — Revisão de partidas</title>
+<title>MyChessStats — revisão de partidas do chess.com</title>
+<meta name="description" content="Revise suas partidas do chess.com com o Stockfish 19 rodando no navegador: cada lance classificado e explicado, precisão por fase e treino dos seus erros. Grátis e sem cadastro.">
+<meta name="theme-color" content="#0f1114">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MyChessStats">
+<meta property="og:title" content="MyChessStats — revise suas partidas do chess.com">
+<meta property="og:description" content="Cada lance classificado e explicado pelo Stockfish 19, direto no navegador. Grátis e sem cadastro.">
+<meta property="og:image" content="og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
-:root { --bg:#262421; --panel:#312e2b; --panel2:#3c3936; --text:#eee; --muted:#9e9b98; --light:#ebecd0; --dark:#779556; --accent:#81b64c; }
+:root {
+  color-scheme: dark; accent-color: #7d90a5;
+  --bg:#0f1114; --s1:#16191d; --s2:#1d2126; --s3:#262b31; --line:#262b31; --line2:#343a42;
+  --text:#e8eaed; --soft:#c5cad1; --muted:#8c949e; --faint:#646d78;
+  --brand:#ece6d9; --ink:#14181d; --slate:#7d90a5;
+  --light:#e6e1d6; --dark:#8396ab;
+  --win:#5fb36f; --loss:#e05a52; --warn:#e8b93a;
+}
 * { box-sizing:border-box }
-body { margin:0; background:var(--bg); color:var(--text); font:15px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif }
-button { font:inherit; cursor:pointer; border:0; border-radius:8px; padding:10px 14px; background:var(--panel2); color:var(--text) }
-button:disabled { opacity:.4; cursor:default }
-button.primary { background:var(--accent); color:#fff; font-weight:700; box-shadow:0 4px 0 #5d8a35 }
-textarea { font:12px/1.3 ui-monospace,monospace; padding:8px; border-radius:8px; border:1px solid #555; background:#1e1d1b; color:var(--text); resize:vertical }
-.lines .ln { padding:6px 0; border-bottom:1px solid #eee; cursor:pointer } .lines .ln b { display:inline-block; min-width:56px }
-.exportbar { display:flex; gap:6px; align-items:center; margin-top:4px } .exportbar button { padding:6px 10px; font-size:13px }
-h3 { margin:18px 0 8px; font-size:15px; color:var(--muted) }
-input, select { font:inherit; padding:10px 12px; border-radius:8px; border:1px solid #555; background:#1e1d1b; color:var(--text) }
-header { display:flex; align-items:center; gap:12px; padding:12px 16px; background:#1e1d1b }
-header h1 { font-size:18px; margin:0; flex:1 }
-main { max-width:1100px; margin:0 auto; padding:16px }
+body { margin:0; min-height:100vh; display:flex; flex-direction:column; background:var(--bg); color:var(--text); font:15px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; -webkit-font-smoothing:antialiased }
+a { color:var(--soft) } a:hover { color:var(--text) }
+svg.i { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; flex:none }
+:focus-visible { outline:2px solid var(--slate); outline-offset:2px }
 .hidden { display:none !important }
 .muted { color:var(--muted) }
+.note { font-size:13px; color:var(--muted); margin:0 }
+
+button, .btn { font:inherit; font-weight:500; cursor:pointer; border:1px solid var(--line2); border-radius:10px; padding:9px 14px; background:var(--s2); color:var(--text); display:inline-flex; align-items:center; justify-content:center; gap:8px; transition:background .15s, border-color .15s; user-select:none }
+button:hover:not(:disabled), .btn:hover { background:var(--s3) }
+button:disabled { opacity:.4; cursor:default }
+button.primary { background:var(--brand); color:var(--ink); border-color:transparent; font-weight:650 }
+button.primary:hover:not(:disabled) { background:#fff }
+.icon-btn { padding:0; width:40px; height:40px }
+input, select, textarea { font:inherit; color:var(--text); background:var(--s1); border:1px solid var(--line2); border-radius:10px }
+input { padding:11px 14px } input::placeholder, textarea::placeholder { color:var(--faint) }
+input:focus, textarea:focus { outline:none; border-color:var(--slate); box-shadow:0 0 0 3px rgba(125,144,165,.25) }
+select { padding:6px 8px; background:var(--s2) }
+textarea { font:12px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace; padding:10px; resize:vertical }
+
+/* Header */
+header { position:sticky; top:0; z-index:20; background:rgba(15,17,20,.86); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); border-bottom:1px solid var(--line) }
+.bar { max-width:1100px; margin:0 auto; height:60px; padding:0 16px; display:flex; align-items:center; gap:8px }
+.brand { display:flex; align-items:center; gap:10px; color:var(--text); text-decoration:none; font-weight:700; font-size:17px; letter-spacing:-.01em; margin-right:auto }
+.brand img { width:28px; height:28px }
+.settings { position:relative }
+.settings summary { list-style:none } .settings summary::-webkit-details-marker { display:none }
+.settings[open] summary { background:var(--s3) }
+.menu { position:absolute; right:0; top:calc(100% + 8px); width:290px; background:var(--s1); border:1px solid var(--line2); border-radius:14px; padding:6px; box-shadow:0 16px 40px rgba(0,0,0,.45) }
+.opt { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 12px; border-radius:9px; cursor:pointer }
+.opt:hover { background:var(--s2) }
+.opt small { display:block; color:var(--muted); font-size:12px; line-height:1.35 }
+.switch { appearance:none; -webkit-appearance:none; flex:none; width:36px; height:20px; border-radius:999px; background:var(--line2); position:relative; cursor:pointer; transition:background .15s; margin:0 }
+.switch::after { content:""; position:absolute; top:2px; left:2px; width:16px; height:16px; border-radius:50%; background:#fff; transition:transform .15s }
+.switch:checked { background:var(--slate) } .switch:checked::after { transform:translateX(16px) }
+
+main { flex:1; width:100%; max-width:1100px; margin:0 auto; padding:24px 16px 48px }
 
 /* Home */
-.login { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:16px }
-.login input { flex:1; min-width:180px }
-.profile { display:flex; gap:12px; align-items:center; margin-bottom:12px }
-.profile img { width:48px; height:48px; border-radius:6px; object-fit:cover }
-.games { display:flex; flex-direction:column; gap:6px }
-.game { display:grid; grid-template-columns:8px 1fr auto; gap:12px; align-items:center; background:var(--panel); border-radius:8px; padding:10px 12px; cursor:pointer }
-.game:hover { background:var(--panel2) }
-.game .res { width:8px; height:100%; border-radius:4px }
-.game .res.win { background:#81b64c } .game .res.loss { background:#fa412d } .game .res.draw { background:#888 }
-.game small { color:var(--muted) }
+.hero { max-width:680px; margin:56px auto 0; text-align:center }
+.hero h1 { font-size:clamp(30px,5.4vw,46px); line-height:1.08; letter-spacing:-.025em; margin:0 0 16px; font-weight:750 }
+.hero .lead { color:var(--muted); font-size:17px; margin:0 auto 28px; max-width:500px; text-wrap:pretty }
+.search { display:flex; gap:8px; max-width:500px; margin:0 auto }
+.search input { flex:1; min-width:0 }
+.hero .note { margin-top:12px }
+.legend { display:flex; flex-wrap:wrap; justify-content:center; gap:6px; margin:40px auto 0 }
+.legend span { display:inline-flex; align-items:center; gap:7px; padding:5px 11px 5px 6px; border:1px solid var(--line); border-radius:999px; font-size:13px; color:var(--soft); background:var(--s1) }
+body.has-user .hero { margin:0; max-width:none; text-align:left }
+body.has-user .hero > :not(.search) { display:none }
+body.has-user .search { margin:0; max-width:520px }
+.msg { margin:16px 0 0; padding:12px 14px; border-radius:10px; background:rgba(224,90,82,.1); border:1px solid rgba(224,90,82,.3); color:#f1b4af }
+.profile { display:flex; gap:14px; align-items:center; margin:24px 0 4px }
+.profile:empty { display:none }
+.profile img { width:56px; height:56px; border-radius:12px; object-fit:cover }
+.profile b { font-size:19px; letter-spacing:-.01em }
+h3 { margin:28px 0 10px; font-size:12px; font-weight:650; letter-spacing:.08em; text-transform:uppercase; color:var(--faint) }
+.games { background:var(--s1); border:1px solid var(--line); border-radius:14px; overflow:hidden }
+.games:empty { display:none }
+.games .loading { padding:16px; color:var(--muted) }
+.game { display:grid; grid-template-columns:36px minmax(0,1fr) auto; grid-template-areas:"res who end" "res meta end"; column-gap:14px; row-gap:1px; align-items:center; padding:12px 16px; cursor:pointer; border-top:1px solid var(--line) }
+.game > .res { grid-area:res } .game > .who-line { grid-area:who } .game > .meta { grid-area:meta } .game > .end { grid-area:end }
+.game:first-child { border-top:0 }
+.game:hover { background:var(--s2) }
+.res { width:36px; height:36px; border-radius:10px; display:grid; place-items:center; font-weight:700; font-size:14px }
+.res.win { background:rgba(95,179,111,.14); color:var(--win) } .res.loss { background:rgba(224,90,82,.14); color:var(--loss) } .res.draw, .res.void { background:rgba(140,148,158,.16); color:var(--muted) }
+.res.turn { background:rgba(232,185,58,.15); color:var(--warn) } .res.wait { background:rgba(125,144,165,.16); color:var(--slate) }
+.who-line { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.who-line b { font-weight:600 } .who-line .muted { font-variant-numeric:tabular-nums }
+.meta { font-size:13px; color:var(--muted); display:flex; flex-wrap:wrap; column-gap:6px; align-items:center }
+.meta > * + *::before { content:"·"; margin-right:6px; color:var(--faint) }
+.side { display:inline-block; width:9px; height:9px; border-radius:50%; border:1px solid var(--faint); margin-right:5px; vertical-align:0 }
+.side.w { background:#f1eee7 } .side.b { background:#000 }
+.end { display:flex; align-items:center; gap:12px; color:var(--faint) }
+.acc { text-align:right; line-height:1.15; font-variant-numeric:tabular-nums } .acc b { font-size:16px; color:var(--soft) } .acc small { display:block; font-size:11px; color:var(--faint) }
+.tag { font-size:12px; color:var(--win); display:inline-flex; align-items:center; gap:4px } .tag svg.i { width:14px; height:14px }
+.turn-label { color:var(--warn); font-weight:600 }
+.more { margin-top:12px; width:100% }
+footer { border-top:1px solid var(--line); color:var(--faint); font-size:13px }
+footer .bar { height:auto; padding:20px 16px 28px; flex-wrap:wrap; gap:6px 14px }
+footer a { color:var(--muted) }
+footer .bar > * + *::before { content:"·"; display:inline-block; margin-right:14px; color:var(--faint) }
 
 /* Review layout */
-.review { display:grid; grid-template-columns:minmax(0,560px) minmax(280px,1fr); gap:16px; align-items:start }
-@media (max-width:860px){ .review { grid-template-columns:1fr } }
-.boardwrap { display:flex; gap:6px }
-.evalbar { width:22px; border-radius:4px; overflow:hidden; background:#403d39; position:relative; flex:none }
-.evalbar .w { position:absolute; left:0; right:0; background:#fff; transition:height .3s }
-.evalbar span { position:absolute; left:0; right:0; text-align:center; font-size:10px; font-weight:700 }
+.review { display:grid; grid-template-columns:minmax(0,560px) minmax(280px,1fr); gap:20px; align-items:start }
+@media (max-width:860px){ .review { grid-template-columns:minmax(0,1fr) } } /* minmax(0,…): the move strip must scroll, not widen the column */
+.boardwrap { display:flex; gap:8px }
+.evalbar { width:24px; border-radius:6px; overflow:hidden; background:#2b3038; position:relative; flex:none }
+.evalbar .w { position:absolute; left:0; right:0; background:#f1eee7; transition:height .3s }
+.evalbar span { position:absolute; left:0; right:0; text-align:center; font-size:10px; font-weight:700; font-variant-numeric:tabular-nums; letter-spacing:-.03em }
+.player:empty { display:none }
 .player { display:flex; align-items:center; gap:10px; padding:8px 2px; font-weight:600; height:60px; overflow:hidden }
-.player .avatar { width:44px; height:44px; border-radius:4px; object-fit:cover; flex:none; background:#e8e6e3 }
-.player .avatar.ph { display:flex; align-items:center; justify-content:center } .player .avatar.ph img { width:34px; height:34px; opacity:.55 }
+.player .avatar { width:42px; height:42px; border-radius:9px; object-fit:cover; flex:none; background:var(--light) }
+.player .avatar.ph { display:flex; align-items:center; justify-content:center } .player .avatar.ph img { width:32px; height:32px; opacity:.6 }
 .player .who { display:flex; flex-direction:column; justify-content:center; min-width:0 }
+.player .who > span:first-child { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.player .muted { font-weight:400; font-variant-numeric:tabular-nums }
 .player .caps { display:flex; align-items:center; height:22px; font-size:12px; color:var(--muted) }
 .player .caps img { width:22px; height:22px; margin-right:-8px }
 .player .caps b { margin-left:10px }
-.board { position:relative; flex:1; aspect-ratio:1; display:grid; grid-template-columns:repeat(8,1fr); grid-template-rows:repeat(8,1fr); user-select:none; border-radius:4px; overflow:visible }
+.board { position:relative; flex:1; aspect-ratio:1; display:grid; grid-template-columns:repeat(8,1fr); grid-template-rows:repeat(8,1fr); user-select:none; border-radius:6px; overflow:visible; box-shadow:0 10px 30px rgba(0,0,0,.35) }
+.board > .sq:nth-child(1) { border-top-left-radius:6px } .board > .sq:nth-child(8) { border-top-right-radius:6px }
+.board > .sq:nth-child(57) { border-bottom-left-radius:6px } .board > .sq:nth-child(64) { border-bottom-right-radius:6px }
 .sq { position:relative; display:flex; align-items:center; justify-content:center }
 .sq.l { background:var(--light) } .sq.d { background:var(--dark) }
 .sq img { width:100%; height:100%; pointer-events:none; position:relative; z-index:1 }
-.sq .hl { position:absolute; inset:0; opacity:.55 }
-.sq .dot { position:absolute; width:30%; height:30%; border-radius:50%; background:rgba(0,0,0,.2); z-index:2 }
+.sq .hl { position:absolute; inset:0; opacity:.55; border-radius:inherit }
+.sq .dot { position:absolute; width:30%; height:30%; border-radius:50%; background:rgba(20,24,29,.25); z-index:2 }
 .sq .coord { position:absolute; font-size:11px; font-weight:700; z-index:1 }
 .sq .coord.r { top:2px; left:3px } .sq .coord.f { bottom:1px; right:3px }
 .sq.l .coord { color:var(--dark) } .sq.d .coord { color:var(--light) }
-.badge { position:absolute; top:-10%; right:-10%; width:42%; height:42%; border-radius:50%; color:#fff; font-weight:800; display:flex; align-items:center; justify-content:center; font-size:clamp(9px,1.8vw,15px); z-index:4; box-shadow:0 1px 3px rgba(0,0,0,.5) }
-.sq .mated { position:absolute; inset:0; background:radial-gradient(circle, rgba(255,30,20,1) 0%, rgba(235,30,20,.85) 50%, rgba(220,20,10,.35) 85%); z-index:0; animation:pulse 1.2s ease-in-out infinite alternate }
+.badge { position:absolute; top:-10%; right:-10%; width:42%; height:42%; border-radius:50%; color:#fff; font-weight:800; display:flex; align-items:center; justify-content:center; font-size:clamp(9px,1.8vw,15px); z-index:4; box-shadow:0 1px 4px rgba(0,0,0,.45) }
+.badge svg, .icon svg { width:62%; height:62% }
+.sq .mated { position:absolute; inset:0; border-radius:inherit; background:radial-gradient(circle, rgba(224,60,50,1) 0%, rgba(224,60,50,.85) 50%, rgba(224,60,50,.3) 85%); z-index:0; animation:pulse 1.2s ease-in-out infinite alternate }
 @keyframes pulse { from { opacity:.65 } to { opacity:1 } }
 .badge.end { font-size:clamp(10px,2vw,17px) }
 .board svg.arrows { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:3 }
+.exportbar { display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-top:4px }
+.exportbar button { padding:6px 10px; font-size:13px; background:transparent; color:var(--muted) }
+.exportbar button:hover { color:var(--text) }
 
 /* Panel */
-.panel { background:var(--panel); border-radius:10px; padding:14px; display:flex; flex-direction:column; gap:12px }
-.bubble { background:#fff; color:#222; border-radius:12px; padding:12px 14px; min-height:64px }
+.panel { background:var(--s1); border:1px solid var(--line); border-radius:16px; padding:16px; display:flex; flex-direction:column; gap:12px }
+.panel > div:not(.hidden) { display:flex; flex-direction:column; gap:12px }
+.bubble { background:var(--s2); border:1px solid var(--line); border-radius:12px; padding:14px 16px; min-height:64px; color:var(--soft) }
 /* Review mode: panel locked to the board column's height; only the tip area scrolls, so nothing below it moves. */
-.panel.walking > div:not(.hidden) { display:flex; flex-direction:column; gap:12px; flex:1; min-height:0 }
+.panel.walking > div:not(.hidden) { flex:1; min-height:0 }
 .panel.walking .bubble { flex:1; min-height:0; overflow-y:auto }
 @media (min-width:861px) { .review { align-items:stretch } .review > div:first-child { align-self:start } .panel.walking { height:0; min-height:100% } }
-@media (max-width:860px) { .panel.walking .bubble { flex:none; height:170px } }
-.bubble .t { display:flex; align-items:center; gap:8px; font-weight:700; font-size:17px }
-.bubble .t .ev { margin-left:auto; font-size:14px; padding:3px 8px; border-radius:6px; background:#eee }
-.bubble .t .ev.neg { background:#403d39; color:#fff }
-.bubble p { margin:6px 0 0 }
+@media (max-width:860px) { .panel.walking .bubble { flex:none; height:200px } }
+.bubble .t { display:flex; align-items:center; gap:9px; font-weight:650; font-size:16px; color:var(--text) }
+.bubble .t .ev { margin-left:auto; font-size:13px; font-weight:700; font-variant-numeric:tabular-nums; padding:3px 8px; border-radius:6px; background:#f1eee7; color:var(--ink) }
+.bubble .t .ev.neg { background:var(--bg); color:#fff; box-shadow:inset 0 0 0 1px var(--line2) }
+.bubble p { margin:8px 0 0 }
+.bubble .t svg.i { color:var(--muted) }
 .icon { display:inline-flex; width:24px; height:24px; border-radius:50%; color:#fff; font-weight:800; font-size:12px; align-items:center; justify-content:center; flex:none }
-.strip { display:flex; gap:4px; overflow-x:auto; padding-bottom:4px; scroll-behavior:smooth }
-.strip .mv { white-space:nowrap; padding:4px 6px; border-radius:6px; cursor:pointer; display:flex; align-items:center; gap:4px }
-.strip .mv.on { background:var(--panel2); box-shadow:inset 0 -2px 0 #aaa }
-.strip .num { color:var(--muted); padding:4px 0 4px 6px }
+.strip { display:flex; gap:2px; overflow-x:auto; padding-bottom:4px; scroll-behavior:smooth; font-variant-numeric:tabular-nums }
+.strip .mv { white-space:nowrap; padding:4px 7px; border-radius:7px; cursor:pointer; display:flex; align-items:center; gap:5px; color:var(--soft) }
+.strip .mv:hover { background:var(--s2) }
+.strip .mv.on { background:var(--s3); color:var(--text); box-shadow:inset 0 0 0 1px var(--line2) }
+.strip .num { color:var(--faint); padding:4px 0 4px 8px }
 .strip .icon { width:18px; height:18px; font-size:10px }
 .controls { display:grid; grid-template-columns:repeat(4,1fr); gap:6px }
-.graph { width:100%; height:110px; background:#403d39; border-radius:8px; cursor:pointer; display:block }
-table.sum { width:100%; border-collapse:collapse }
-table.sum td { padding:6px 4px; text-align:center } table.sum td:first-child { text-align:left }
-table.sum .accbox { display:inline-block; min-width:64px; padding:8px; border-radius:6px; font-size:22px; font-weight:800 }
-.progress { height:8px; background:#1e1d1b; border-radius:4px; overflow:hidden }
-.progress div { height:100%; background:var(--accent); width:0; transition:width .2s }
-.note { font-size:12px; color:var(--muted) }
+.controls button { padding:9px 6px }
+.graph { width:100%; height:110px; background:var(--s2); border:1px solid var(--line); border-radius:10px; cursor:pointer; display:block }
+.graph .area { fill:#e3e1dc } .graph .mid { stroke:var(--faint); stroke-width:1 } .graph .cur { stroke:var(--slate); stroke-width:2 }
+.ptitle { margin:0; font-weight:650; font-size:16px }
+table.sum { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums }
+table.sum td { padding:6px 4px; text-align:center } table.sum td:first-child { text-align:left; color:var(--soft) }
+table.sum .accbox { display:inline-block; min-width:70px; padding:8px 10px; border-radius:10px; font-size:22px; font-weight:800; background:#f1eee7; color:var(--ink) }
+table.sum .accbox.b { background:var(--bg); color:#fff; box-shadow:inset 0 0 0 1px var(--line2) }
+.progress { height:6px; background:var(--s3); border-radius:3px; overflow:hidden }
+.progress div { height:100%; background:var(--brand); width:0; transition:width .2s }
+.lines .ln { padding:7px 0; border-bottom:1px solid var(--line); cursor:pointer; font-variant-numeric:tabular-nums } .lines .ln:last-child { border-bottom:0 }
+.lines .ln:hover { color:var(--text) } .lines .ln b { display:inline-block; min-width:56px; color:var(--text) }
+.bubble .t.err { color:#f1b4af }
+
+@media (max-width:560px) {
+  .lbl { display:none }
+  main { padding-top:16px }
+  .hero { margin-top:28px }
+  .hero .lead { font-size:16px }
+  .search { flex-direction:column } .search button { padding:12px }
+  .game { grid-template-areas:"res who end" "res meta meta"; column-gap:12px; padding:12px }
+  .end > svg.i { display:none }
+  .meta .r { flex-basis:100% } .meta .r + *::before { content:none }
+  .controls button { font-size:14px; padding:9px 4px }
+  footer .bar { flex-direction:column; align-items:flex-start; gap:4px } footer .bar > * + *::before { content:none }
+}
+@media (hover:none) { .kbd { display:none } }
 </style>
 </head>
 <body>
 <header>
-  <button id="back" class="hidden" aria-label="Voltar">←</button>
-  <h1>♞ MyChessStats <span class="muted" style="font-weight:400">— revisão de partidas</span></h1>
-  <button id="freeBtn">Tabuleiro de análise</button>
-  <label class="muted" style="font-size:13px"><input type="checkbox" id="onlyMine"> Só meus lances</label>
-  <label class="muted" style="font-size:13px"><input type="checkbox" id="sound"> Som</label>
-  <label class="muted" style="font-size:13px">Profundidade
-    <select id="depth"><option>12</option><option selected>14</option><option>16</option><option>18</option></select>
-  </label>
+  <div class="bar">
+    <button id="back" class="icon-btn hidden" aria-label="Voltar"><svg class="i" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
+    <a class="brand" href="./"><img src="favicon.svg" alt=""><span>MyChessStats</span></a>
+    <button id="freeBtn" title="Tabuleiro de análise"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 12h18M12 3v18"/><path d="M3 3h9v9H3zM12 12h9v9h-9z" fill="currentColor" stroke="none" opacity=".35"/></svg><span class="lbl">Tabuleiro de análise</span></button>
+    <details class="settings" id="settings">
+      <summary class="btn icon-btn" aria-label="Configurações" title="Configurações"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg></summary>
+      <div class="menu">
+        <label class="opt"><span>Só os meus lances<small>Classifica e explica apenas as suas jogadas</small></span><input type="checkbox" class="switch" id="onlyMine"></label>
+        <label class="opt"><span>Sons</span><input type="checkbox" class="switch" id="sound"></label>
+        <label class="opt"><span>Força da análise<small>Mais forte é mais preciso, porém mais lento</small></span>
+          <select id="depth"><option value="12">Rápida</option><option value="14" selected>Normal</option><option value="16">Forte</option><option value="18">Máxima</option></select>
+        </label>
+      </div>
+    </details>
+  </div>
 </header>
 <main>
   <section id="home">
-    <form class="login" id="login">
-      <input id="user" placeholder="Seu usuário do chess.com" autocomplete="username" required>
-      <button class="primary">Ver partidas</button>
-    </form>
-    <p class="note">Só o nome de usuário é necessário: as partidas vêm da API pública do chess.com. Nunca digite sua senha aqui.</p>
+    <div class="hero">
+      <h1>Revise suas partidas do chess.com</h1>
+      <p class="lead">Cada lance classificado e explicado pelo Stockfish&nbsp;19, que roda direto no seu navegador. Grátis e sem cadastro.</p>
+      <form class="search" id="login">
+        <input id="user" placeholder="Seu usuário do chess.com" aria-label="Usuário do chess.com" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required>
+        <button class="primary">Ver partidas</button>
+      </form>
+      <p class="note">Só o nome de usuário, nunca a senha. As partidas vêm da API pública do chess.com.</p>
+      <div class="legend" id="legend"></div>
+    </div>
+    <p id="homeMsg" class="msg hidden"></p>
     <div id="profile" class="profile"></div>
     <h3 id="liveTitle" class="hidden">Em andamento</h3>
     <div id="live" class="games"></div>
     <h3 id="doneTitle" class="hidden">Concluídas</h3>
     <div id="games" class="games"></div>
-    <p><button id="more" class="hidden">Carregar mês anterior</button></p>
+    <button id="more" class="more hidden">Carregar mais partidas</button>
   </section>
 
   <section id="review" class="review hidden">
@@ -128,11 +246,15 @@ table.sum .accbox { display:inline-block; min-width:64px; padding:8px; border-ra
       <div class="player" id="pbot"></div>
       <div class="exportbar">
         <button id="xFen">Copiar FEN</button><button id="xPgn">Copiar PGN</button><button id="xDl">Baixar PGN</button>
-        <span id="xMsg" class="muted"></span>
+        <span id="xMsg" class="note"></span>
       </div>
     </div>
     <div class="panel" id="panel">
-      <div id="progressBox"><p>Analisando com Stockfish… <span id="ptext"></span></p><div class="progress"><div id="pbar"></div></div></div>
+      <div id="progressBox">
+        <p class="ptitle">Analisando a partida…</p>
+        <div class="progress"><div id="pbar"></div></div>
+        <p class="note"><span id="ptext"></span>Na primeira vez leva alguns segundos; depois a análise fica salva neste navegador.</p>
+      </div>
       <div id="summary" class="hidden"></div>
       <div id="walk" class="hidden">
         <div class="bubble" id="bubble"></div>
@@ -140,19 +262,22 @@ table.sum .accbox { display:inline-block; min-width:64px; padding:8px; border-ra
         <div class="strip" id="strip"></div>
         <div class="controls">
           <button id="prev">‹ Anterior</button>
-          <button id="bestBtn">Melhor</button>
-          <button id="retry">Tentar</button>
+          <button id="bestBtn" title="Mostrar a linha do motor">Melhor</button>
+          <button id="retry" title="Voltar à posição e procurar um lance melhor">Tentar</button>
           <button id="next" class="primary">Próximo ›</button>
         </div>
-        <p class="note">Próximo/Anterior param só nos lances com explicação. ← → andam um lance por vez. Clique no gráfico ou num lance para pular.</p>
+        <p class="note">Próximo e Anterior param nos lances com explicação. Clique no gráfico ou num lance para pular<span class="kbd">; as setas ← → do teclado andam lance a lance</span>.</p>
       </div>
       <div id="livePane" class="hidden">
         <div class="bubble" id="liveBubble"></div>
         <div class="strip" id="liveStrip"></div>
         <div class="controls">
-          <button id="lFirst">⏮</button><button id="lPrev">‹</button><button id="lNext">›</button><button id="lLast" class="primary">⏭</button>
+          <button id="lFirst" aria-label="Início"><svg class="i" viewBox="0 0 24 24"><path d="M17 18l-6-6 6-6M7 6v12"/></svg></button>
+          <button id="lPrev" aria-label="Lance anterior"><svg class="i" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
+          <button id="lNext" aria-label="Próximo lance"><svg class="i" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+          <button id="lLast" class="primary" aria-label="Último lance"><svg class="i" viewBox="0 0 24 24"><path d="M7 6l6 6-6 6M17 6v12"/></svg></button>
         </div>
-        <p class="note">Partida em andamento: sem motor, por fair play (o chess.com proíbe ajuda de engine em partidas abertas, inclusive diárias; livro de aberturas é permitido nas diárias). Quando a partida terminar, ela aparece em "Concluídas" com a análise completa.</p>
+        <p class="note">Partida em andamento: sem motor, por fair play (o chess.com proíbe ajuda de engine em partidas abertas, inclusive diárias; consultar a teoria de aberturas é permitido nas diárias). Quando a partida terminar, ela aparece em Concluídas com a análise completa.</p>
       </div>
       <div id="freePane" class="hidden">
         <div class="bubble" id="freeLines"></div>
@@ -160,13 +285,21 @@ table.sum .accbox { display:inline-block; min-width:64px; padding:8px; border-ra
         <div class="controls">
           <button id="fStart">Início</button><button id="fUndo">Desfazer</button><button id="fFlip">Virar</button><button id="fPrev">‹ Voltar</button>
         </div>
-        <textarea id="fInput" rows="3" placeholder="Cole um FEN ou PGN e clique em Carregar"></textarea>
+        <textarea id="fInput" rows="3" placeholder="Cole um FEN ou PGN aqui"></textarea>
         <button id="fLoad">Carregar posição</button>
-        <p class="note">Clique nas peças para jogar lances; o motor analisa cada posição. Posições das suas partidas em andamento são bloqueadas.</p>
+        <p class="note">Clique numa peça e depois na casa de destino; o motor analisa cada posição. Posições das suas partidas em andamento ficam bloqueadas.</p>
       </div>
     </div>
   </section>
 </main>
+<footer>
+  <div class="bar">
+    <span>MyChessStats</span>
+    <span>Análise com Stockfish 19 no seu navegador</span>
+    <span>Dados da API pública do chess.com · não afiliado ao Chess.com</span>
+    <a href="vendor/STOCKFISH-COPYING.txt">Licenças</a>
+  </div>
+</footer>
 <script type="module" src="app.js"></script>
 </body>
 </html>

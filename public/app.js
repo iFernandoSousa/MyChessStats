@@ -3,6 +3,36 @@ import { CLASSES, ERRORS, BANDS, classifyGame, explain, summarize, evalLabel, to
 
 const $ = id => document.getElementById(id)
 const API = 'https://api.chess.com/pub/player/'
+const svg = d => `<svg class="i" viewBox="0 0 24 24">${d}</svg>`
+const ICON = { chev: svg('<path d="M9 6l6 6-6 6"/>'), check: svg('<path d="M5 12.5l4.5 4.5L19 7.5"/>'), lock: svg('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>') }
+
+/* ---------------- Labels: chess.com API codes -> Portuguese ---------------- */
+const WHY = { lose: '', checkmated: 'xeque-mate', resigned: 'desistência', timeout: 'tempo', abandoned: 'abandono', agreed: 'acordo', repetition: 'repetição', stalemate: 'afogamento', insufficient: 'material insuficiente', '50move': 'regra dos 50 lances', timevsinsufficient: 'tempo × material insuficiente' }
+const PACE = { bullet: 'Bullet', blitz: 'Blitz', rapid: 'Rápida', daily: 'Diária', classical: 'Clássica' }
+// "180+2" -> "3+2", "600" -> "10 min", "1/86400" -> "1 dia"
+const clock = tc => {
+  if (!tc) return ''
+  if (tc.includes('/')) { const d = +tc.split('/')[1] / 86400; return `${d} ${d === 1 ? 'dia' : 'dias'}` }
+  const [b, inc] = tc.split('+').map(Number), base = b >= 60 ? b / 60 : `${b}s`
+  return inc ? `${base}+${inc}` : b >= 60 ? `${base} min` : base
+}
+const MONTHS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']
+const when = t => {
+  const d = new Date(t * 1000), now = new Date(), hm = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+  const days = Math.round((new Date(now.toDateString()) - new Date(d.toDateString())) / 864e5)
+  if (days === 0) return `hoje, ${hm}`
+  if (days === 1) return `ontem, ${hm}`
+  if (days === -1) return `amanhã, ${hm}`
+  return `${d.getDate()} ${MONTHS[d.getMonth()]}${d.getFullYear() !== now.getFullYear() ? ` ${d.getFullYear()}` : ''}, ${hm}`
+}
+const dec = v => v == null ? '–' : v.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+const RES = { win: ['V', 'Vitória', 'Você venceu'], loss: ['D', 'Derrota', 'Você perdeu'], draw: ['E', 'Empate', 'Empate'], void: ['–', 'Anulada', 'Partida anulada'] }
+const outcome = (g, color) => { // from `color`'s side: ['win'|'loss'|'draw'|'void', reason]
+  const mine = g[color].result, theirs = g[color === 'white' ? 'black' : 'white'].result
+  if (mine === 'aborted') return ['void', '']
+  if (mine === 'win') return ['win', WHY[theirs] ?? theirs]
+  return [DRAWS.includes(mine) ? 'draw' : 'loss', WHY[mine] ?? mine]
+}
 
 /* ---------------- Settings ---------------- */
 for (const id of ['onlyMine', 'sound']) {
@@ -20,9 +50,9 @@ const isFinalDraw = i => i === S.moves.length - 1 && DRAWS.includes(S.g.white.re
 const endLine = i => {
   if (i !== S.moves.length - 1) return []
   const mine = S.g[S.me === 'w' ? 'white' : 'black'].result
-  if (S.moves[i].san.endsWith('#')) return [mine === 'win' ? '♛ Xeque-mate — você venceu!' : '# Xeque-mate — você perdeu.']
-  if (DRAWS.includes(mine)) return [`½–½ Empate (${{ agreed: 'acordo', repetition: 'repetição', stalemate: 'afogamento', insufficient: 'material insuficiente', '50move': 'regra dos 50 lances', timevsinsufficient: 'tempo × material insuficiente' }[mine]}).`]
-  return [mine === 'win' ? `Você venceu (${S.g[S.me === 'w' ? 'black' : 'white'].result}).` : `Você perdeu (${mine}).`]
+  if (S.moves[i].san.endsWith('#')) return [mine === 'win' ? '<b>Xeque-mate. Você venceu!</b>' : '<b>Xeque-mate. Você perdeu.</b>']
+  const [r, why] = outcome(S.g, S.me === 'w' ? 'white' : 'black')
+  return [`<b>${RES[r][2]}${why ? ` por ${why}` : ''}.</b>`]
 }
 const isKey = i => i === S.moves.length - 1 || (shown(i) && STOP.has(S.cls[i].cls))
 
@@ -67,50 +97,78 @@ const getBook = () => (bookP ??= fetch('vendor/book.json').then(r => r.json()))
 const epd = fen => fen.split(' ').slice(0, 4).join(' ')
 
 /* ---------------- Home: games list ---------------- */
-let archives = [], archIdx = 0, me = ''
+let archives = [], archIdx = 0, me = '', queue = []
+const PAGE = 25
 $('user').value = localStorage.user || ''
 $('login').onsubmit = async e => {
   e.preventDefault()
-  me = $('user').value.trim().toLowerCase(); localStorage.user = me
-  $('games').innerHTML = '<p class="muted">Carregando…</p>'; $('profile').innerHTML = ''
+  me = $('user').value.trim().toLowerCase()
+  $('homeMsg').classList.add('hidden'); $('profile').innerHTML = $('live').innerHTML = ''
+  for (const id of ['liveTitle', 'doneTitle', 'more']) $(id).classList.add('hidden')
+  $('games').innerHTML = '<div class="loading">Carregando partidas…</div>'
   try {
-    const [p, a] = await Promise.all([fetch(API + me).then(r => r.ok ? r.json() : Promise.reject('Usuário não encontrado')), fetch(API + me + '/games/archives').then(r => r.json())])
-    $('profile').innerHTML = `${p.avatar ? `<img src="${p.avatar}" alt="">` : ''}<div><b>${esc(p.username || me)}</b><br><small class="muted">${esc(p.name || '')}</small></div>`
-    archives = a.archives.slice().reverse(); archIdx = 0; $('games').innerHTML = ''
-    await Promise.all([loadLive(), loadMore().then(() => $('games').children.length < 10 && loadMore())])
-    $('doneTitle').classList.toggle('hidden', !$('live').children.length)
-  } catch (err) { $('games').innerHTML = `<p>⚠️ ${esc(String(err))}</p>` }
+    const [p, a] = await Promise.all([fetch(API + me).then(r => r.ok ? r.json() : Promise.reject(r.status === 404 ? 'notfound' : 'down')), fetch(API + me + '/games/archives').then(r => r.ok ? r.json() : { archives: [] })])
+    localStorage.user = me; document.body.classList.add('has-user')
+    $('profile').innerHTML = `${p.avatar ? `<img src="${esc(p.avatar)}" alt="">` : ''}<div><b>${esc(p.username || me)}</b>${p.name ? `<br><span class="muted">${esc(p.name)}</span>` : ''}</div>`
+    archives = a.archives.slice().reverse(); archIdx = 0; queue = []; $('games').innerHTML = ''
+    await Promise.all([loadLive(), loadMore()])
+    $('doneTitle').classList.toggle('hidden', !$('live').children.length || !$('games').children.length)
+    if (!$('games').children.length && !$('live').children.length) homeMsg('Nenhuma partida de xadrez encontrada para esse usuário.')
+  } catch (err) {
+    $('games').innerHTML = ''
+    homeMsg(err === 'notfound' ? `Não encontramos o usuário “${esc(me)}” no chess.com. Confira a grafia.` : 'Não foi possível falar com o chess.com agora. Tente de novo em instantes.')
+  }
 }
+const homeMsg = html => { $('homeMsg').innerHTML = html; $('homeMsg').classList.remove('hidden') }
 $('more').onclick = loadMore
-if (localStorage.user) $('login').requestSubmit()
+if (localStorage.user) { document.body.classList.add('has-user'); $('login').requestSubmit() }
+// Monthly archives can hold hundreds of games: fetch months until a page is filled, render PAGE rows at a time.
 async function loadMore() {
-  const url = archives[archIdx++]
-  $('more').classList.toggle('hidden', archIdx >= archives.length)
-  if (!url) return
-  const { games } = await fetch(url).then(r => r.json())
-  for (const g of games.filter(g => g.rules === 'chess' && g.pgn).sort((a, b) => b.end_time - a.end_time)) $('games').append(gameRow(g))
+  $('more').disabled = true
+  try {
+    while (queue.length < PAGE && archIdx < archives.length) {
+      const { games = [] } = await fetch(archives[archIdx++]).then(r => r.json())
+      queue.push(...games.filter(g => g.rules === 'chess' && g.pgn).sort((a, b) => b.end_time - a.end_time))
+    }
+  } finally { $('more').disabled = false }
+  $('games').append(...queue.splice(0, PAGE).map(gameRow))
+  $('more').classList.toggle('hidden', !queue.length && archIdx >= archives.length)
 }
 function gameRow(g) {
   const myColor = g.white.username.toLowerCase() === me ? 'white' : 'black', opp = g[myColor === 'white' ? 'black' : 'white']
-  const r = g[myColor].result, res = r === 'win' ? 'win' : ['agreed', 'repetition', 'stalemate', 'insufficient', '50move', 'timevsinsufficient'].includes(r) ? 'draw' : 'loss'
+  const [res, why] = outcome(g, myColor)
   const done = Object.keys(localStorage).some(k => k.startsWith(`an:${g.uuid}:`))
-  const acc = g.accuracies ? ` · precisão chess.com ${g.accuracies[myColor]?.toFixed(1)}` : ''
+  const acc = g.accuracies?.[myColor]
   const el = document.createElement('div'); el.className = 'game'
-  el.innerHTML = `<div class="res ${res}"></div>
-    <div><b>${esc(opp.username)}</b> (${opp.rating}) <small>· você de ${myColor === 'white' ? 'brancas' : 'pretas'} (${g[myColor].rating})</small><br>
-    <small>${new Date(g.end_time * 1000).toLocaleString('pt-BR')} · ${g.time_class} · ${r}${acc}</small></div>
-    <button>${done ? 'Ver análise ✓' : 'Analisar'}</button>`
-  el.onclick = () => openGame(g, myColor[0])
+  el.innerHTML = `<div class="res ${res}" title="${RES[res][1]}">${RES[res][0]}</div>
+    <div class="who-line"><b>${esc(opp.username)}</b> <span class="muted">${opp.rating}</span></div>
+    <div class="meta"><span class="r">${res === 'void' ? 'Partida anulada' : RES[res][1] + (why ? ` por ${esc(why)}` : '')}</span><span>${PACE[g.time_class] ?? esc(g.time_class)} ${clock(g.time_control)}</span><span><i class="side ${myColor[0]}"></i>${myColor === 'white' ? 'Brancas' : 'Pretas'}</span><span>${when(g.end_time)}</span></div>
+    <div class="end">${done ? `<span class="tag">${ICON.check}Analisada</span>` : acc != null ? `<span class="acc"><b>${dec(acc)}</b><small>precisão</small></span>` : ''}${ICON.chev}</div>`
+  rowAction(el, () => openGame(g, myColor[0]))
   return el
+}
+// Rows are divs: make them reachable and usable from the keyboard too.
+const rowAction = (el, fn) => {
+  el.tabIndex = 0; el.setAttribute('role', 'button'); el.onclick = fn
+  el.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn() } }
 }
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
 
 /* ---------------- Review state ---------------- */
 let S = null // { g, me, moves, pos, cls, sum, idx, flip, mode, overlay }
-$('back').onclick = () => { S = null; show('home') }
+// Review is a history entry, so the phone's back gesture returns to the list instead of leaving the site.
+$('back').onclick = () => history.state?.review ? history.back() : leave()
+addEventListener('popstate', () => S && leave())
+if (history.state?.review) history.replaceState(null, '') // reloaded on a review entry: we always start at home
+const leave = () => { stopLine(); S = null; show('home') }
+let homeScroll = 0
 function show(view) {
+  const wasHome = !$('home').classList.contains('hidden')
+  if (view === 'review' && wasHome) { homeScroll = scrollY; history.pushState({ review: 1 }, '') }
   $('home').classList.toggle('hidden', view !== 'home'); $('review').classList.toggle('hidden', view !== 'review')
   $('back').classList.toggle('hidden', view === 'home')
+  if (view === 'review' && wasHome) scrollTo(0, 0)
+  if (view === 'home') scrollTo(0, homeScroll)
 }
 
 async function openGame(g, my) {
@@ -120,7 +178,7 @@ async function openGame(g, my) {
   S = { g, me: my, moves, idx: -1, flip: my === 'b', mode: 'progress', pos: null, avatars: {} }
   for (const p of [g.white, g.black]) getAvatar(p.username).then(url => { if (S?.g !== g) return; S.avatars[p.username] = url; renderPlayers(S.fen) })
   show('review')
-  showPane('progressBox')
+  showPane('progressBox'); $('pbar').style.width = 0; $('ptext').textContent = ''
   drawBoard(moves[0]?.before || c.fen())
 
   const key = `an:${g.uuid}:${depth}`
@@ -134,7 +192,7 @@ async function openGame(g, my) {
       const p = await eng.analyse(fen, depth)
       if (S?.g !== g) return // user left
       pos.push(p)
-      $('pbar').style.width = (100 * (i + 1) / fens.length) + '%'; $('ptext').textContent = `${i + 1}/${fens.length}`
+      $('pbar').style.width = (100 * (i + 1) / fens.length) + '%'; $('ptext').textContent = `Posição ${i + 1} de ${fens.length}. `
       if (i > 0) drawBoard(fen, { lastMove: moves[i - 1] }), setEvalBar(p)
     }
     try { localStorage[key] = JSON.stringify(pos.map(({ lines, ...p }) => p)) } catch { /* quota: fine, just no cache */ }
@@ -176,17 +234,17 @@ function showSummary() {
   const { sum, g, me: my } = S, w = sum.w, b = sum.b
   const om = onlyMine(), hideW = om && my !== 'w', hideB = om && my !== 'b'
   const td = (hide, v, st = '') => `<td style="${st}">${hide ? '' : v}</td>`
-  const box = (v, dark) => `<span class="accbox" style="background:${dark ? '#403d39' : '#fff'};color:${dark ? '#fff' : '#222'}">${v == null ? '–' : v.toFixed(1)}</span>`
+  const box = (v, dark) => `<span class="accbox ${dark ? 'b' : ''}">${dec(v)}</span>`
   const ph = { opening: 'Abertura', middlegame: 'Meio-jogo', endgame: 'Final' }
-  const cmp = g.accuracies ? `<p class="note">Precisão oficial chess.com: brancas ${g.accuracies.white?.toFixed(1)} · pretas ${g.accuracies.black?.toFixed(1)}. A fórmula deles é fechada — os números daqui usam a fórmula aberta do Lichess e podem diferir um pouco.</p>` : ''
+  const cmp = g.accuracies ? `<p class="note">Precisão no chess.com: brancas ${dec(g.accuracies.white)}, pretas ${dec(g.accuracies.black)}. A fórmula do chess.com não é pública; aqui usamos a fórmula aberta do Lichess, então os números podem diferir um pouco.</p>` : ''
   $('summary').innerHTML = `
     <div class="bubble"><p style="margin:0">${sum.coach}</p></div>
     <svg class="graph" id="graph" viewBox="0 0 600 110" preserveAspectRatio="none"></svg>
     <table class="sum">
       <tr><td></td>${td(hideW, `<b>${esc(g.white.username)}</b>`)}<td></td>${td(hideB, `<b>${esc(g.black.username)}</b>`)}</tr>
       <tr><td>Precisão</td>${td(hideW, box(w.accuracy, false))}<td></td>${td(hideB, box(b.accuracy, true))}</tr>
-      ${Object.entries(CLASSES).map(([k, c]) => { const st = `color:${c.color};font-weight:800;font-size:20px`; return `<tr><td>${c.label}</td>${td(hideW, w.counts[k], st)}<td>${icon(k)}</td>${td(hideB, b.counts[k], st)}</tr>` }).join('')}
-      ${Object.entries(ph).map(([k, l]) => `<tr><td>${l}</td>${td(hideW, w.phases[k]?.toFixed(0) ?? '–')}<td class="muted" style="font-size:12px">precisão</td>${td(hideB, b.phases[k]?.toFixed(0) ?? '–')}</tr>`).join('')}
+      ${Object.entries(CLASSES).map(([k, c]) => { const st = `color:${c.color};font-weight:750;font-size:18px`; return `<tr><td>${c.label}</td>${td(hideW, w.counts[k], st)}<td>${icon(k)}</td>${td(hideB, b.counts[k], st)}</tr>` }).join('')}
+      ${Object.entries(ph).map(([k, l]) => `<tr><td>${l}</td>${td(hideW, w.phases[k]?.toFixed(0) ?? '–')}<td class="note">precisão</td>${td(hideB, b.phases[k]?.toFixed(0) ?? '–')}</tr>`).join('')}
     </table>
     ${cmp}
     <button class="primary" id="start">Iniciar revisão</button>`
@@ -196,6 +254,9 @@ function showSummary() {
   drawBoard(S.pos.at(-1).fen, { lastMove: S.moves.at(-1), finalDraw: DRAWS.includes(S.g.white.result) }); setEvalBar(S.pos.at(-1))
 }
 const icon = k => `<span class="icon" style="background:${CLASSES[k].color}" title="${CLASSES[k].label}">${CLASSES[k].icon}</span>`
+$('legend').innerHTML = ['brilliant', 'great', 'best', 'inaccuracy', 'mistake', 'blunder'].map(k => `<span>${icon(k)}${CLASSES[k].label}</span>`).join('')
+// Settings menu: close on outside click.
+document.addEventListener('click', e => { if (!$('settings').contains(e.target)) $('settings').open = false })
 
 function drawGraph(svg) {
   const { pos, cls } = S, n = pos.length - 1 || 1
@@ -203,8 +264,8 @@ function drawGraph(svg) {
   const pts = pos.map((p, i) => `${x(i)},${y(p)}`).join(' ')
   const dots = cls.map((c, i) => shown(i) && STOP.has(c.cls)
     ? `<circle cx="${x(i + 1)}" cy="${y(pos[i + 1])}" r="5" fill="${CLASSES[c.cls].color}" data-i="${i}"/>` : '').join('')
-  const cur = S.mode === 'review' && S.idx >= 0 ? `<line x1="${x(S.idx + 1)}" x2="${x(S.idx + 1)}" y1="0" y2="110" stroke="#81b64c" stroke-width="2"/>` : ''
-  svg.innerHTML = `<polygon points="0,110 ${pts} 600,110" fill="#f0f0f0"/><line x1="0" x2="600" y1="55" y2="55" stroke="#888" stroke-width="1"/>${cur}${dots}`
+  const cur = S.mode === 'review' && S.idx >= 0 ? `<line x1="${x(S.idx + 1)}" x2="${x(S.idx + 1)}" y1="0" y2="110" class="cur"/>` : ''
+  svg.innerHTML = `<polygon class="area" points="0,110 ${pts} 600,110"/><line class="mid" x1="0" x2="600" y1="55" y2="55"/>${cur}${dots}`
   svg.onclick = e => {
     const r = svg.getBoundingClientRect(), i = Math.round(((e.clientX - r.left) / r.width) * n) - 1
     if (S.mode !== 'review') $('start').click()
@@ -242,8 +303,8 @@ function go(i, { keepPlaying = false } = {}) {
   }
   const c = cls[i], isErr = ERRORS.has(c.cls)
   const arrows = []
-  if (!['book', 'best', 'great', 'brilliant'].includes(c.cls) && pos[i].best && pos[i].best !== m.from + m.to + (m.promotion || '')) arrows.push({ uci: pos[i].best, color: '#81b64c' })
-  if (isErr && pos[i + 1].pv?.[0]) arrows.push({ uci: pos[i + 1].pv[0], color: '#fa412d' })
+  if (!['book', 'best', 'great', 'brilliant'].includes(c.cls) && pos[i].best && pos[i].best !== m.from + m.to + (m.promotion || '')) arrows.push({ uci: pos[i].best, color: CLASSES.best.color })
+  if (isErr && pos[i + 1].pv?.[0]) arrows.push({ uci: pos[i + 1].pv[0], color: CLASSES.blunder.color })
   drawBoard(pos[i + 1].fen, { lastMove: m, cls: c.cls, arrows, animate: step, finalDraw: isFinalDraw(i) })
   setEvalBar(pos[i + 1])
   const ex = explain(i, pos, moves, cls, S.bookName(i), S.me)
@@ -288,7 +349,7 @@ $('bestBtn').onclick = () => {
   stopLine()
   const i = S.idx, p = S.pos[i], c = new Chess(p.fen), san = uciToSan(p.fen, p.pv, 8)
   bubble(`Melhor: ${san[0]}`, [`Linha do motor: ${san.join(' ')}`], 'best', p)
-  drawBoard(p.fen, { arrows: [{ uci: p.pv[0], color: '#81b64c' }] }); setEvalBar(p)
+  drawBoard(p.fen, { arrows: [{ uci: p.pv[0], color: CLASSES.best.color }] }); setEvalBar(p)
   let k = 0
   lineTimer = setInterval(() => {
     const u = p.pv[k++]
@@ -313,7 +374,7 @@ $('retry').onclick = () => {
     drawBoard(fenAfter, { lastMove: mv, cls: k })
     setEvalBar(r)
     if (ok) bubble(`${mv.san} — muito bem!`, ['Esse era o caminho. Clique em Próximo para continuar.'], k, r)
-    else bubble(`${mv.san} não é o melhor`, [`Ainda perde ${(loss * 100).toFixed(0)}% de chance de vitória.`, 'Clique em Tentar de novo ou Melhor para ver a solução.'], k, r)
+    else bubble(`${mv.san} não é o melhor`, [`Ainda perde ${(loss * 100).toFixed(0)}% de chance de vitória.`, 'Clique em Tentar para outra chance, ou em Melhor para ver a solução.'], k, r)
   } })
 }
 
@@ -327,17 +388,17 @@ function drawBoard(fen, { lastMove, cls, arrows = [], interactive, animate, fina
   const end = {}
   if (mated) { end[kingSq(c.turn())] = 'loss'; end[kingSq(c.turn() === 'w' ? 'b' : 'w')] = 'win' }
   if (drawn) { end[kingSq('w')] = 'draw'; end[kingSq('b')] = 'draw' }
-  const END = { loss: ['#', '#d0302a'], win: ['♛', '#81b64c'], draw: ['½', '#8b8987'] }
+  const END = { loss: ['#', CLASSES.blunder.color], win: ['♛', CLASSES.best.color], draw: ['½', '#8c949e'] }
   if (S) { S.fen = fen; renderPlayers(fen) }
   const grid = c.board() // [rank8..rank1][a..h]
-  const col = cls ? CLASSES[cls].color : '#f6f669'
+  const col = cls ? CLASSES[cls].color : '#f2d466'
   let selected = null
   const render = () => {
     const targets = selected ? c.moves({ square: selected, verbose: true }).map(m => m.to) : []
     let html = ''
     for (let row = 0; row < 8; row++) for (let colI = 0; colI < 8; colI++) {
       const f = flip ? 7 - colI : colI, r = flip ? row + 1 : 8 - row, sq = files[f] + r, p = grid[8 - r][f]
-      const hl = lastMove && (sq === lastMove.from || sq === lastMove.to) ? col : sq === selected ? '#f6f669' : null
+      const hl = lastMove && (sq === lastMove.from || sq === lastMove.to) ? col : sq === selected ? '#f2d466' : null
       html += `<div class="sq ${(f + r) % 2 ? 'd' : 'l'}" data-sq="${sq}">`
         + (hl ? `<div class="hl" style="background:${hl}"></div>` : '')
         + (colI === 0 ? `<span class="coord r">${r}</span>` : '') + (row === 7 ? `<span class="coord f">${files[f]}</span>` : '')
@@ -433,8 +494,8 @@ function setEvalBar(p) {
   w.style.height = p.win + '%'
   w.style[S?.flip ? 'top' : 'bottom'] = 0; w.style[S?.flip ? 'bottom' : 'top'] = 'auto'
   const whiteBetter = p.win >= 50
-  lbl.textContent = evalLabel(p).replace('+', '')
-  lbl.style.color = whiteBetter ? '#222' : '#fff'
+  lbl.textContent = p.mate != null ? evalLabel(p).replace(/^-/, '') : Math.abs(p.cp / 100).toFixed(1)
+  lbl.style.color = whiteBetter ? '#14181d' : '#fff'
   lbl.style.top = (whiteBetter !== !!S?.flip) ? 'auto' : '2px'; lbl.style.bottom = (whiteBetter !== !!S?.flip) ? '2px' : 'auto'
 }
 
@@ -465,11 +526,11 @@ async function loadLive() {
     const lg = { white: { username: h.White, rating: h.WhiteElo ?? '?' }, black: { username: h.Black, rating: h.BlackElo ?? '?' }, url: raw.url, pgn: raw.pgn, moves, start, me: my, turn: raw.turn, moveBy: raw.move_by }
     const opp = my === 'w' ? lg.black : lg.white, myTurn = raw.turn === (my === 'w' ? 'white' : 'black')
     const el = document.createElement('div'); el.className = 'game'
-    el.innerHTML = `<div class="res" style="background:${myTurn ? '#f0c22c' : '#5c8bb0'}"></div>
-      <div><b>${esc(opp.username)}</b> (${opp.rating}) <small>· você de ${my === 'w' ? 'brancas' : 'pretas'}</small><br>
-      <small>${myTurn ? '<b style="color:#f0c22c">Sua vez</b>' : 'Vez do adversário'}${raw.move_by ? ` · prazo ${new Date(raw.move_by * 1000).toLocaleString('pt-BR')}` : ''} · ${Math.ceil(moves.length / 2)} lances · ${raw.time_class}</small></div>
-      <button>Ver</button>`
-    el.onclick = () => openLive(lg)
+    el.innerHTML = `<div class="res ${myTurn ? 'turn' : 'wait'}">${myTurn ? '!' : '…'}</div>
+      <div class="who-line"><b>${esc(opp.username)}</b> <span class="muted">${esc(opp.rating)}</span></div>
+      <div class="meta">${myTurn ? '<span class="r turn-label">Sua vez</span>' : '<span class="r">Vez do adversário</span>'}${raw.move_by ? `<span>prazo ${when(raw.move_by)}</span>` : ''}<span>${Math.ceil(moves.length / 2)} lances</span><span><i class="side ${my}"></i>${my === 'w' ? 'Brancas' : 'Pretas'}</span></div>
+      <div class="end">${ICON.chev}</div>`
+    rowAction(el, () => openLive(lg))
     $('live').append(el)
   }
 }
@@ -491,13 +552,13 @@ function liveGo(i) {
   const lines = []
   const name = i >= 0 ? S.book[epd(fen)] : null
   if (i < 0) lines.push('Posição inicial.')
-  else if (i <= S.bookUntil) lines.push(`📖 Teoria: ${esc(name || S.opening)}.`)
+  else if (i <= S.bookUntil) lines.push(`Teoria: ${esc(name || S.opening)}.`)
   else if (S.bookUntil >= 0) lines.push(`Fora da teoria desde ${S.moves[S.bookUntil + 1].san}. Última abertura conhecida: ${esc(S.opening)}.`)
   else lines.push('Fora do livro de aberturas desde o primeiro lance.')
   if (i === S.moves.length - 1) {
     const myTurn = S.g.turn === (S.me === 'w' ? 'white' : 'black')
     lines.push(myTurn ? '<b>Sua vez de jogar.</b>' : 'Aguardando o adversário.')
-    if (S.g.moveBy) lines.push(`Prazo: ${new Date(S.g.moveBy * 1000).toLocaleString('pt-BR')}`)
+    if (S.g.moveBy) lines.push(`Prazo: ${when(S.g.moveBy)}.`)
   }
   lines.push(`<a href="${esc(S.g.url)}" target="_blank" rel="noopener">Abrir no chess.com ↗</a>`)
   const title = i < 0 ? 'Início' : `${Math.floor(i / 2) + 1}.${m.color === 'b' ? '..' : ''} ${m.san}`
@@ -524,8 +585,9 @@ async function freeGo(i, { animate = i === S.idx + 1, arrows = [] } = {}) {
   const redraw = arrows => drawBoard(fen, { lastMove: S.moves[i], animate: false, arrows, interactive: onFreeMove })
   drawBoard(fen, { lastMove: S.moves[i], animate, interactive: onFreeMove })
   simpleStrip($('freeStrip'), S.moves, i, k => freeGo(k))
+  $('evalbar').style.visibility = ongoingEpds.has(epd(fen)) ? 'hidden' : '' // no stale eval next to a locked position
   if (ongoingEpds.has(epd(fen))) {
-    $('freeLines').innerHTML = '<div class="t">🔒 Análise bloqueada</div><p>Esta posição é de uma partida sua em andamento. O motor fica liberado quando ela terminar.</p>'
+    $('freeLines').innerHTML = `<div class="t">${ICON.lock}Análise bloqueada</div><p>Esta posição é de uma partida sua em andamento. O motor fica liberado quando ela terminar.</p>`
     return
   }
   $('freeLines').innerHTML = '<div class="t">Calculando…</div>'
@@ -541,7 +603,7 @@ async function freeGo(i, { animate = i === S.idx + 1, arrows = [] } = {}) {
     const u = r.lines[+el.dataset.k].pv[0], mv = new Chess(fen).move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] })
     S.moves = S.moves.slice(0, S.idx + 1).concat(mv); freeGo(S.idx + 1)
   })
-  redraw(r.lines.map((l, k) => ({ uci: l.pv[0], color: k ? '#5c8bb0' : '#81b64c' })))
+  redraw(r.lines.map((l, k) => ({ uci: l.pv[0], color: k ? CLASSES.great.color : CLASSES.best.color })))
 }
 function onFreeMove(mv) { S.moves = S.moves.slice(0, S.idx + 1).concat(mv); freeGo(S.idx + 1, { animate: false }) }
 $('fStart').onclick = () => freeGo(-1)
@@ -553,7 +615,7 @@ $('fLoad').onclick = () => {
   if (!txt) return
   if (validateFen(txt).ok) return openFree(txt, [])
   try { const c = new Chess(); c.loadPgn(txt); const mv = c.history({ verbose: true }); openFree(mv[0]?.before ?? c.fen(), mv) }
-  catch { $('freeLines').innerHTML = '<div class="t">⚠️ FEN/PGN inválido</div>' }
+  catch { $('freeLines').innerHTML = '<div class="t err">FEN ou PGN inválido</div><p>Confira o texto colado e tente de novo.</p>' }
 }
 
 /* ---------------- Export FEN / PGN ---------------- */

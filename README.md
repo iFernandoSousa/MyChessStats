@@ -27,6 +27,11 @@ npx wrangler pages deploy
 
 (`wrangler.toml` já aponta para `public/`.)
 
+## Prévia do link (WhatsApp etc.)
+
+`public/og.png` e `public/apple-touch-icon.png` são gerados por `node tools/build-images.mjs` (Chrome headless, a partir de `tools/og.html`).
+Depois de publicar, troque `content="og.png"` em `public/index.html` pela URL absoluta (ex.: `https://SEU-DOMINIO/og.png`) — WhatsApp e Facebook não aceitam caminho relativo.
+
 ## Teste
 
 ```bash
