@@ -1,3 +1,6 @@
 name = "mychessstats"
 compatibility_date = "2026-12-01"
-pages_build_output_dir = "public"
+
+# Static site only (no Worker script): Cloudflare serves public/ as-is, _headers included.
+[assets]
+directory = "./public"

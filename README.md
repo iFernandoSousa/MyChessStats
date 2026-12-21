@@ -10,22 +10,19 @@ python3 -m http.server 8765 -d public
 
 Abra http://localhost:8765 e digite seu usuário do chess.com (API pública, sem senha).
 
-## Publicar no Cloudflare Pages
+## Publicar no Cloudflare
 
-Site estático em `public/`, sem build.
+Site estático em `public/`, sem build: o `wrangler.toml` publica a pasta como arquivos estáticos de um Worker (o `_headers` vale também).
 
-**Pelo painel (Git):** Workers & Pages → Create → Pages → Connect to Git → este repositório.
-Framework: *None* · Build command: *(vazio)* · Build output directory: `public`.
+**Pelo painel (Git):** Workers & Pages → Create → Import a repository → este repositório. Build command: *(vazio)* · Deploy command: `npx wrangler deploy`.
 Cada push na `main` publica automaticamente.
 
 **Pela CLI:**
 
 ```bash
 npx wrangler login
-npx wrangler pages deploy
+npx wrangler deploy
 ```
-
-(`wrangler.toml` já aponta para `public/`.)
 
 ## Prévia do link (WhatsApp etc.)
 
