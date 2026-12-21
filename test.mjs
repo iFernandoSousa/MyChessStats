@@ -1,7 +1,7 @@
 // Self-check for analysis.js. Run: node test.mjs
 import assert from 'node:assert/strict'
-import { Chess } from './vendor/chess.js'
-import { winFromCp, moveAccuracy, toWhite, classifyGame, isSacrifice, evalLabel } from './analysis.js'
+import { Chess } from './public/vendor/chess.js'
+import { winFromCp, moveAccuracy, toWhite, classifyGame, isSacrifice, evalLabel } from './public/analysis.js'
 
 assert.equal(winFromCp(0), 50)
 assert.ok(winFromCp(300) > 70 && winFromCp(-300) < 30)
