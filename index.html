@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="vendor/pieces/wN.svg">
+<title>MyChessStats — Revisão de partidas</title>
+<style>
+:root { --bg:#262421; --panel:#312e2b; --panel2:#3c3936; --text:#eee; --muted:#9e9b98; --light:#ebecd0; --dark:#779556; --accent:#81b64c; }
+* { box-sizing:border-box }
+body { margin:0; background:var(--bg); color:var(--text); font:15px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif }
+button { font:inherit; cursor:pointer; border:0; border-radius:8px; padding:10px 14px; background:var(--panel2); color:var(--text) }
+button:disabled { opacity:.4; cursor:default }
+button.primary { background:var(--accent); color:#fff; font-weight:700; box-shadow:0 4px 0 #5d8a35 }
+textarea { font:12px/1.3 ui-monospace,monospace; padding:8px; border-radius:8px; border:1px solid #555; background:#1e1d1b; color:var(--text); resize:vertical }
+.lines .ln { padding:6px 0; border-bottom:1px solid #eee; cursor:pointer } .lines .ln b { display:inline-block; min-width:56px }
+.exportbar { display:flex; gap:6px; align-items:center; margin-top:4px } .exportbar button { padding:6px 10px; font-size:13px }
+h3 { margin:18px 0 8px; font-size:15px; color:var(--muted) }
+input, select { font:inherit; padding:10px 12px; border-radius:8px; border:1px solid #555; background:#1e1d1b; color:var(--text) }
+header { display:flex; align-items:center; gap:12px; padding:12px 16px; background:#1e1d1b }
+header h1 { font-size:18px; margin:0; flex:1 }
+main { max-width:1100px; margin:0 auto; padding:16px }
+.hidden { display:none !important }
+.muted { color:var(--muted) }
+
+/* Home */
+.login { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:16px }
+.login input { flex:1; min-width:180px }
+.profile { display:flex; gap:12px; align-items:center; margin-bottom:12px }
+.profile img { width:48px; height:48px; border-radius:6px; object-fit:cover }
+.games { display:flex; flex-direction:column; gap:6px }
+.game { display:grid; grid-template-columns:8px 1fr auto; gap:12px; align-items:center; background:var(--panel); border-radius:8px; padding:10px 12px; cursor:pointer }
+.game:hover { background:var(--panel2) }
+.game .res { width:8px; height:100%; border-radius:4px }
+.game .res.win { background:#81b64c } .game .res.loss { background:#fa412d } .game .res.draw { background:#888 }
+.game small { color:var(--muted) }
+
+/* Review layout */
+.review { display:grid; grid-template-columns:minmax(0,560px) minmax(280px,1fr); gap:16px; align-items:start }
+@media (max-width:860px){ .review { grid-template-columns:1fr } }
+.boardwrap { display:flex; gap:6px }
+.evalbar { width:22px; border-radius:4px; overflow:hidden; background:#403d39; position:relative; flex:none }
+.evalbar .w { position:absolute; left:0; right:0; background:#fff; transition:height .3s }
+.evalbar span { position:absolute; left:0; right:0; text-align:center; font-size:10px; font-weight:700 }
+.player { display:flex; align-items:center; gap:10px; padding:8px 2px; font-weight:600; height:60px; overflow:hidden }
+.player .avatar { width:44px; height:44px; border-radius:4px; object-fit:cover; flex:none; background:#e8e6e3 }
+.player .avatar.ph { display:flex; align-items:center; justify-content:center } .player .avatar.ph img { width:34px; height:34px; opacity:.55 }
+.player .who { display:flex; flex-direction:column; justify-content:center; min-width:0 }
+.player .caps { display:flex; align-items:center; height:22px; font-size:12px; color:var(--muted) }
+.player .caps img { width:22px; height:22px; margin-right:-8px }
+.player .caps b { margin-left:10px }
+.board { position:relative; flex:1; aspect-ratio:1; display:grid; grid-template-columns:repeat(8,1fr); grid-template-rows:repeat(8,1fr); user-select:none; border-radius:4px; overflow:visible }
+.sq { position:relative; display:flex; align-items:center; justify-content:center }
+.sq.l { background:var(--light) } .sq.d { background:var(--dark) }
+.sq img { width:100%; height:100%; pointer-events:none; position:relative; z-index:1 }
+.sq .hl { position:absolute; inset:0; opacity:.55 }
+.sq .dot { position:absolute; width:30%; height:30%; border-radius:50%; background:rgba(0,0,0,.2); z-index:2 }
+.sq .coord { position:absolute; font-size:11px; font-weight:700; z-index:1 }
+.sq .coord.r { top:2px; left:3px } .sq .coord.f { bottom:1px; right:3px }
+.sq.l .coord { color:var(--dark) } .sq.d .coord { color:var(--light) }
+.badge { position:absolute; top:-10%; right:-10%; width:42%; height:42%; border-radius:50%; color:#fff; font-weight:800; display:flex; align-items:center; justify-content:center; font-size:clamp(9px,1.8vw,15px); z-index:4; box-shadow:0 1px 3px rgba(0,0,0,.5) }
+.sq .mated { position:absolute; inset:0; background:radial-gradient(circle, rgba(255,30,20,1) 0%, rgba(235,30,20,.85) 50%, rgba(220,20,10,.35) 85%); z-index:0; animation:pulse 1.2s ease-in-out infinite alternate }
+@keyframes pulse { from { opacity:.65 } to { opacity:1 } }
+.badge.end { font-size:clamp(10px,2vw,17px) }
+.board svg.arrows { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:3 }
+
+/* Panel */
+.panel { background:var(--panel); border-radius:10px; padding:14px; display:flex; flex-direction:column; gap:12px }
+.bubble { background:#fff; color:#222; border-radius:12px; padding:12px 14px; min-height:64px }
+/* Review mode: panel locked to the board column's height; only the tip area scrolls, so nothing below it moves. */
+.panel.walking > div:not(.hidden) { display:flex; flex-direction:column; gap:12px; flex:1; min-height:0 }
+.panel.walking .bubble { flex:1; min-height:0; overflow-y:auto }
+@media (min-width:861px) { .review { align-items:stretch } .review > div:first-child { align-self:start } .panel.walking { height:0; min-height:100% } }
+@media (max-width:860px) { .panel.walking .bubble { flex:none; height:170px } }
+.bubble .t { display:flex; align-items:center; gap:8px; font-weight:700; font-size:17px }
+.bubble .t .ev { margin-left:auto; font-size:14px; padding:3px 8px; border-radius:6px; background:#eee }
+.bubble .t .ev.neg { background:#403d39; color:#fff }
+.bubble p { margin:6px 0 0 }
+.icon { display:inline-flex; width:24px; height:24px; border-radius:50%; color:#fff; font-weight:800; font-size:12px; align-items:center; justify-content:center; flex:none }
+.strip { display:flex; gap:4px; overflow-x:auto; padding-bottom:4px; scroll-behavior:smooth }
+.strip .mv { white-space:nowrap; padding:4px 6px; border-radius:6px; cursor:pointer; display:flex; align-items:center; gap:4px }
+.strip .mv.on { background:var(--panel2); box-shadow:inset 0 -2px 0 #aaa }
+.strip .num { color:var(--muted); padding:4px 0 4px 6px }
+.strip .icon { width:18px; height:18px; font-size:10px }
+.controls { display:grid; grid-template-columns:repeat(4,1fr); gap:6px }
+.graph { width:100%; height:110px; background:#403d39; border-radius:8px; cursor:pointer; display:block }
+table.sum { width:100%; border-collapse:collapse }
+table.sum td { padding:6px 4px; text-align:center } table.sum td:first-child { text-align:left }
+table.sum .accbox { display:inline-block; min-width:64px; padding:8px; border-radius:6px; font-size:22px; font-weight:800 }
+.progress { height:8px; background:#1e1d1b; border-radius:4px; overflow:hidden }
+.progress div { height:100%; background:var(--accent); width:0; transition:width .2s }
+.note { font-size:12px; color:var(--muted) }
+</style>
+</head>
+<body>
+<header>
+  <button id="back" class="hidden" aria-label="Voltar">←</button>
+  <h1>♞ MyChessStats <span class="muted" style="font-weight:400">— revisão de partidas</span></h1>
+  <button id="freeBtn">Tabuleiro de análise</button>
+  <label class="muted" style="font-size:13px"><input type="checkbox" id="onlyMine"> Só meus lances</label>
+  <label class="muted" style="font-size:13px"><input type="checkbox" id="sound"> Som</label>
+  <label class="muted" style="font-size:13px">Profundidade
+    <select id="depth"><option>12</option><option selected>14</option><option>16</option><option>18</option></select>
+  </label>
+</header>
+<main>
+  <section id="home">
+    <form class="login" id="login">
+      <input id="user" placeholder="Seu usuário do chess.com" autocomplete="username" required>
+      <button class="primary">Ver partidas</button>
+    </form>
+    <p class="note">Só o nome de usuário é necessário: as partidas vêm da API pública do chess.com. Nunca digite sua senha aqui.</p>
+    <div id="profile" class="profile"></div>
+    <h3 id="liveTitle" class="hidden">Em andamento</h3>
+    <div id="live" class="games"></div>
+    <h3 id="doneTitle" class="hidden">Concluídas</h3>
+    <div id="games" class="games"></div>
+    <p><button id="more" class="hidden">Carregar mês anterior</button></p>
+  </section>
+
+  <section id="review" class="review hidden">
+    <div>
+      <div class="player" id="ptop"></div>
+      <div class="boardwrap">
+        <div class="evalbar" id="evalbar"><div class="w"></div><span></span></div>
+        <div class="board" id="board"></div>
+      </div>
+      <div class="player" id="pbot"></div>
+      <div class="exportbar">
+        <button id="xFen">Copiar FEN</button><button id="xPgn">Copiar PGN</button><button id="xDl">Baixar PGN</button>
+        <span id="xMsg" class="muted"></span>
+      </div>
+    </div>
+    <div class="panel" id="panel">
+      <div id="progressBox"><p>Analisando com Stockfish… <span id="ptext"></span></p><div class="progress"><div id="pbar"></div></div></div>
+      <div id="summary" class="hidden"></div>
+      <div id="walk" class="hidden">
+        <div class="bubble" id="bubble"></div>
+        <svg class="graph" id="graph2" viewBox="0 0 600 110" preserveAspectRatio="none"></svg>
+        <div class="strip" id="strip"></div>
+        <div class="controls">
+          <button id="prev">‹ Anterior</button>
+          <button id="bestBtn">Melhor</button>
+          <button id="retry">Tentar</button>
+          <button id="next" class="primary">Próximo ›</button>
+        </div>
+        <p class="note">Próximo/Anterior param só nos lances com explicação. ← → andam um lance por vez. Clique no gráfico ou num lance para pular.</p>
+      </div>
+      <div id="livePane" class="hidden">
+        <div class="bubble" id="liveBubble"></div>
+        <div class="strip" id="liveStrip"></div>
+        <div class="controls">
+          <button id="lFirst">⏮</button><button id="lPrev">‹</button><button id="lNext">›</button><button id="lLast" class="primary">⏭</button>
+        </div>
+        <p class="note">Partida em andamento: sem motor, por fair play (o chess.com proíbe ajuda de engine em partidas abertas, inclusive diárias; livro de aberturas é permitido nas diárias). Quando a partida terminar, ela aparece em "Concluídas" com a análise completa.</p>
+      </div>
+      <div id="freePane" class="hidden">
+        <div class="bubble" id="freeLines"></div>
+        <div class="strip" id="freeStrip"></div>
+        <div class="controls">
+          <button id="fStart">Início</button><button id="fUndo">Desfazer</button><button id="fFlip">Virar</button><button id="fPrev">‹ Voltar</button>
+        </div>
+        <textarea id="fInput" rows="3" placeholder="Cole um FEN ou PGN e clique em Carregar"></textarea>
+        <button id="fLoad">Carregar posição</button>
+        <p class="note">Clique nas peças para jogar lances; o motor analisa cada posição. Posições das suas partidas em andamento são bloqueadas.</p>
+      </div>
+    </div>
+  </section>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>
